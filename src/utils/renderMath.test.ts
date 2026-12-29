@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildOutputFileName,
+  computeEffectivePreviewFps,
+  computeMinPreviewIntervalMs,
   computePlaybackFrame,
   computePreviewDimensions,
   computeRenderProgress,
@@ -20,13 +22,24 @@ test('computePlaybackFrame computes real-time frame and skips lagged frames', ()
   assert.equal(computePlaybackFrame(5000, 24, 100, false), 99);
 });
 
-test('computePreviewDimensions scales cleanly across Penuh, 360p, 270p, and 180p presets', () => {
+test('computePreviewDimensions scales cleanly across Penuh, 360p, 180p, 144p, and 90p presets', () => {
   assert.deepEqual(computePreviewDimensions(720, 1280, 'full'), [720, 1280]);
   assert.deepEqual(computePreviewDimensions(720, 1280, '360p'), [360, 640]);
-  assert.deepEqual(computePreviewDimensions(720, 1280, '270p'), [270, 480]);
   assert.deepEqual(computePreviewDimensions(720, 1280, '180p'), [180, 320]);
-  assert.deepEqual(computePreviewDimensions(1080, 1920, '180p'), [180, 320]);
+  assert.deepEqual(computePreviewDimensions(720, 1280, '144p'), [144, 256]);
+  assert.deepEqual(computePreviewDimensions(720, 1280, '90p'), [90, 160]);
+  assert.deepEqual(computePreviewDimensions(1080, 1920, '90p'), [90, 160]);
   assert.deepEqual(computePreviewDimensions(240, 426, '360p'), [240, 426]);
+});
+
+test('computeEffectivePreviewFps and computeMinPreviewIntervalMs cap preview draw rate safely', () => {
+  assert.equal(computeEffectivePreviewFps(24, 'native'), 24);
+  assert.equal(computeEffectivePreviewFps(24, 12), 12);
+  assert.equal(computeEffectivePreviewFps(24, 6), 6);
+  assert.equal(computeEffectivePreviewFps(4, 12), 4);
+  assert.equal(computeMinPreviewIntervalMs(24, 'native'), 0);
+  assert.equal(computeMinPreviewIntervalMs(4, 12), 0);
+  assert.ok(Math.abs(computeMinPreviewIntervalMs(24, 6) - 1000 / 6) < 1e-6);
 });
 
 test('computeVideoBitrate stays inside mobile-safe H.264 bounds', () => {

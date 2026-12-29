@@ -8,7 +8,13 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { formatTimecode, getAngleLabel } from '../utils/engineHelpers';
-import { PREVIEW_QUALITY_OPTIONS, type PreviewQuality } from '../utils/renderMath';
+import {
+  PREVIEW_FPS_OPTIONS,
+  PREVIEW_QUALITY_OPTIONS,
+  computeEffectivePreviewFps,
+  type PreviewFpsCap,
+  type PreviewQuality,
+} from '../utils/renderMath';
 import type { Shot, StoryTimeline } from '../types/story';
 
 interface EnginePreviewProps {
@@ -19,6 +25,7 @@ interface EnginePreviewProps {
   timeline: StoryTimeline;
   previewSize: [number, number];
   previewQuality: PreviewQuality;
+  previewFpsCap: PreviewFpsCap;
   isRendering: boolean;
   activeShot: Shot;
   activeShotIndex: number;
@@ -28,6 +35,7 @@ interface EnginePreviewProps {
   onScrubFrame: (frame: number) => void;
   onSelectShot: (shotIndex: number) => void;
   onSelectPreviewQuality: (quality: PreviewQuality) => void;
+  onSelectPreviewFpsCap: (cap: PreviewFpsCap) => void;
   onRetry: () => void;
 }
 
@@ -39,6 +47,7 @@ export function EnginePreview({
   timeline,
   previewSize,
   previewQuality,
+  previewFpsCap,
   isRendering,
   activeShot,
   activeShotIndex,
@@ -48,8 +57,10 @@ export function EnginePreview({
   onScrubFrame,
   onSelectShot,
   onSelectPreviewQuality,
+  onSelectPreviewFpsCap,
   onRetry,
 }: EnginePreviewProps) {
+  const effectiveFps = computeEffectivePreviewFps(timeline.fps, previewFpsCap);
   const isReady = status === 'ready';
   const controlsDisabled = !isReady || isRendering;
   const maxFrame = Math.max(0, timeline.totalFrames - 1);
@@ -197,43 +208,84 @@ export function EnginePreview({
           </button>
         </div>
 
-        {/* Preview quality selector (Penuh, 360p, 270p, 180p) */}
-        <div className="space-y-1.5 pt-0.5">
-          <div className="flex items-center justify-between gap-2 text-[11px] text-[#9aa3ad]">
-            <span>Kualitas pratinjau</span>
-            <span
-              data-testid="preview-resolution-label"
-              className="font-mono tabular-nums text-[#d1d5db]"
+        {/* Preview quality selector (Penuh, 360p, 180p, 144p, 90p) and preview FPS cap */}
+        <div className="space-y-2 pt-0.5">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2 text-[11px] text-[#9aa3ad]">
+              <span>Kualitas pratinjau</span>
+              <span
+                data-testid="preview-resolution-label"
+                className="font-mono tabular-nums text-[#d1d5db]"
+              >
+                {previewSize[0]}×{previewSize[1]}
+              </span>
+            </div>
+            <div
+              role="group"
+              aria-label="Pilih kualitas pratinjau"
+              className="grid grid-cols-5 gap-1"
             >
-              {previewSize[0]}×{previewSize[1]}
-            </span>
+              {PREVIEW_QUALITY_OPTIONS.map((opt) => {
+                const isSelected = previewQuality === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    data-testid={`quality-${opt.id}`}
+                    onClick={() => onSelectPreviewQuality(opt.id)}
+                    disabled={controlsDisabled}
+                    aria-pressed={isSelected}
+                    title={opt.label}
+                    className={`min-h-[38px] px-1 py-1.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer whitespace-nowrap disabled:opacity-45 disabled:cursor-not-allowed ${
+                      isSelected
+                        ? 'bg-[#2a2414] border-[#ffd23f] text-[#ffd23f]'
+                        : 'bg-[#1c2026] border-[#2c323b] text-[#d1d5db] hover:bg-[#262b33]'
+                    }`}
+                  >
+                    {opt.shortLabel}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-          <div
-            role="group"
-            aria-label="Pilih kualitas pratinjau"
-            className="grid grid-cols-4 gap-1.5"
-          >
-            {PREVIEW_QUALITY_OPTIONS.map((opt) => {
-              const isSelected = previewQuality === opt.id;
-              return (
-                <button
-                  key={opt.id}
-                  type="button"
-                  data-testid={`quality-${opt.id}`}
-                  onClick={() => onSelectPreviewQuality(opt.id)}
-                  disabled={controlsDisabled}
-                  aria-pressed={isSelected}
-                  title={opt.label}
-                  className={`min-h-[38px] px-1.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap disabled:opacity-45 disabled:cursor-not-allowed ${
-                    isSelected
-                      ? 'bg-[#2a2414] border-[#ffd23f] text-[#ffd23f]'
-                      : 'bg-[#1c2026] border-[#2c323b] text-[#d1d5db] hover:bg-[#262b33]'
-                  }`}
-                >
-                  {opt.shortLabel}
-                </button>
-              );
-            })}
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2 text-[11px] text-[#9aa3ad]">
+              <span>FPS pratinjau (hemat CPU)</span>
+              <span
+                data-testid="preview-fps-label"
+                className="font-mono tabular-nums text-[#d1d5db]"
+              >
+                {effectiveFps} FPS
+              </span>
+            </div>
+            <div
+              role="group"
+              aria-label="Pilih FPS pratinjau"
+              className="grid grid-cols-3 gap-1.5"
+            >
+              {PREVIEW_FPS_OPTIONS.map((opt) => {
+                const isSelected = previewFpsCap === opt.id;
+                return (
+                  <button
+                    key={String(opt.id)}
+                    type="button"
+                    data-testid={`fps-cap-${String(opt.id)}`}
+                    onClick={() => onSelectPreviewFpsCap(opt.id)}
+                    disabled={controlsDisabled}
+                    aria-pressed={isSelected}
+                    title={opt.label}
+                    className={`min-h-[36px] px-2 py-1 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap disabled:opacity-45 disabled:cursor-not-allowed ${
+                      isSelected
+                        ? 'bg-[#2a2414] border-[#ffd23f] text-[#ffd23f]'
+                        : 'bg-[#1c2026] border-[#2c323b] text-[#d1d5db] hover:bg-[#262b33]'
+                    }`}
+                  >
+                    {opt.shortLabel}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 

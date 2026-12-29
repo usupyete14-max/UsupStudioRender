@@ -1,6 +1,7 @@
 import type { Story } from '../types/story';
 
-export type PreviewQuality = 'full' | '360p' | '270p' | '180p';
+export type PreviewQuality = 'full' | '360p' | '180p' | '144p' | '90p';
+export type PreviewFpsCap = 'native' | 12 | 6;
 
 export interface PreviewQualityOption {
   id: PreviewQuality;
@@ -11,9 +12,22 @@ export interface PreviewQualityOption {
 
 export const PREVIEW_QUALITY_OPTIONS: PreviewQualityOption[] = [
   { id: 'full', label: 'Penuh (JSON)', shortLabel: 'Penuh', targetWidth: null },
-  { id: '360p', label: 'Sedang (360p)', shortLabel: '360p', targetWidth: 360 },
-  { id: '270p', label: 'Ringan (270p)', shortLabel: '270p', targetWidth: 270 },
-  { id: '180p', label: 'Ultra (180p)', shortLabel: '180p', targetWidth: 180 },
+  { id: '360p', label: 'Sedang (360×640)', shortLabel: '360p', targetWidth: 360 },
+  { id: '180p', label: 'Ringan (180×320)', shortLabel: '180p', targetWidth: 180 },
+  { id: '144p', label: 'Hemat (144×256)', shortLabel: '144p', targetWidth: 144 },
+  { id: '90p', label: 'Super Ringan (90×160)', shortLabel: '90p', targetWidth: 90 },
+];
+
+export interface PreviewFpsOption {
+  id: PreviewFpsCap;
+  label: string;
+  shortLabel: string;
+}
+
+export const PREVIEW_FPS_OPTIONS: PreviewFpsOption[] = [
+  { id: 'native', label: 'Sesuai FPS JSON', shortLabel: 'Asli' },
+  { id: 12, label: 'Batasi 12 FPS (hemat CPU)', shortLabel: '12 FPS' },
+  { id: 6, label: 'Batasi 6 FPS (paling ringan)', shortLabel: '6 FPS' },
 ];
 
 export interface RenderProgress {
@@ -22,6 +36,24 @@ export interface RenderProgress {
   percent: number;
   elapsedMs: number;
   etaSeconds: number | null;
+}
+
+/**
+ * Computes effective preview render rate (never exceeding JSON fps).
+ */
+export function computeEffectivePreviewFps(jsonFps: number, cap: PreviewFpsCap): number {
+  const safeFps = Math.max(1, jsonFps);
+  if (cap === 'native') return safeFps;
+  return Math.min(safeFps, cap);
+}
+
+/**
+ * Returns minimum milliseconds between preview frame draws when throttling FPS.
+ * Returns 0 when running at native JSON FPS so every JSON frame boundary renders immediately.
+ */
+export function computeMinPreviewIntervalMs(jsonFps: number, cap: PreviewFpsCap): number {
+  if (cap === 'native' || jsonFps <= cap) return 0;
+  return 1000 / cap;
 }
 
 /**

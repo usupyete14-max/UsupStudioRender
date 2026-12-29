@@ -18,8 +18,10 @@ import {
   type StoryValidationError,
 } from './utils/storyValidator';
 import {
+  computeMinPreviewIntervalMs,
   computePlaybackFrame,
   computePreviewDimensions,
+  type PreviewFpsCap,
   type PreviewQuality,
   type RenderProgress,
 } from './utils/renderMath';
@@ -62,6 +64,7 @@ export default function App() {
   );
 
   const [previewQuality, setPreviewQuality] = useState<PreviewQuality>('full');
+  const [previewFpsCap, setPreviewFpsCap] = useState<PreviewFpsCap>('native');
   const previewSize = useMemo(
     () => computePreviewDimensions(timeline.width, timeline.height, previewQuality),
     [timeline.width, timeline.height, previewQuality],
@@ -97,6 +100,8 @@ export default function App() {
   const lastInitSizeRef = useRef<[number, number]>(CONTOH_CERITA.ukuran ?? [720, 1280]);
   const frameRef = useRef<number>(initialFrame);
   const rafRef = useRef<number | null>(null);
+  const scrubRafRef = useRef<number | null>(null);
+  const pendingScrubFrameRef = useRef<number | null>(null);
   const renderAbortRef = useRef<AbortController | null>(null);
   const resultUrlRef = useRef<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -135,6 +140,9 @@ export default function App() {
       }
       if (arrangedUrlRef.current) {
         URL.revokeObjectURL(arrangedUrlRef.current);
+      }
+      if (scrubRafRef.current !== null) {
+        window.cancelAnimationFrame(scrubRafRef.current);
       }
       renderAbortRef.current?.abort();
     };
@@ -283,6 +291,8 @@ export default function App() {
     let cancelled = false;
     const startSec = frameRef.current / timeline.fps;
     const startWallTime = performance.now() - startSec * 1000;
+    const minIntervalMs = computeMinPreviewIntervalMs(timeline.fps, previewFpsCap);
+    let lastDrawNow = performance.now() - minIntervalMs;
 
     // Start narrator audio (arranged when applied, otherwise original) alongside preview
     const audioEl = audioRef.current;
@@ -318,7 +328,9 @@ export default function App() {
         }
       }
 
-      if (targetFrame !== prevFrame) {
+      const looped = targetFrame < prevFrame;
+      if (targetFrame !== prevFrame && (minIntervalMs <= 0 || looped || now - lastDrawNow >= minIntervalMs)) {
+        lastDrawNow = now;
         drawFrame(targetFrame);
       }
 
@@ -335,7 +347,16 @@ export default function App() {
       }
       pauseAudio();
     };
-  }, [drawFrame, engineStatus, isPlaying, isRendering, pauseAudio, timeline.fps, timeline.totalFrames]);
+  }, [
+    drawFrame,
+    engineStatus,
+    isPlaying,
+    isRendering,
+    pauseAudio,
+    previewFpsCap,
+    timeline.fps,
+    timeline.totalFrames,
+  ]);
 
   const applyStoryText = useCallback(
     (rawText: string, sourceLabel?: string) => {
@@ -648,8 +669,16 @@ export default function App() {
   const handleScrubFrame = (frame: number) => {
     if (engineStatus !== 'ready' || isRendering) return;
     stopPlayback();
-    drawFrame(frame);
-    seekAudioToFrame(frame);
+    pendingScrubFrameRef.current = frame;
+    if (scrubRafRef.current !== null) return;
+    scrubRafRef.current = window.requestAnimationFrame(() => {
+      scrubRafRef.current = null;
+      const target = pendingScrubFrameRef.current;
+      if (target !== null) {
+        drawFrame(target);
+        seekAudioToFrame(target);
+      }
+    });
   };
 
   const handleSelectShot = (shotIndex: number) => {
@@ -728,6 +757,7 @@ export default function App() {
               timeline={timeline}
               previewSize={previewSize}
               previewQuality={previewQuality}
+              previewFpsCap={previewFpsCap}
               isRendering={isRendering}
               activeShot={activeShot}
               activeShotIndex={activeShotIndex}
@@ -737,6 +767,7 @@ export default function App() {
               onScrubFrame={handleScrubFrame}
               onSelectShot={handleSelectShot}
               onSelectPreviewQuality={handleSelectPreviewQuality}
+              onSelectPreviewFpsCap={setPreviewFpsCap}
               onRetry={() => void bootstrapEngine()}
             />
 
