@@ -1,0 +1,252 @@
+import {
+  AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
+  Loader2,
+  Pause,
+  Play,
+  RotateCcw,
+} from 'lucide-react';
+import { formatTimecode, getAngleLabel } from '../utils/engineHelpers';
+import type { Shot, StoryTimeline } from '../types/story';
+
+interface EnginePreviewProps {
+  status: 'idle' | 'loading' | 'ready' | 'error';
+  errorMessage: string | null;
+  currentFrame: number;
+  shots: Shot[];
+  timeline: StoryTimeline;
+  previewSize: [number, number];
+  lowResPreview: boolean;
+  isRendering: boolean;
+  activeShot: Shot;
+  activeShotIndex: number;
+  isPlaying: boolean;
+  onTogglePlay: () => void;
+  onStepFrame: (delta: number) => void;
+  onScrubFrame: (frame: number) => void;
+  onSelectShot: (shotIndex: number) => void;
+  onToggleLowRes: () => void;
+  onRetry: () => void;
+}
+
+export function EnginePreview({
+  status,
+  errorMessage,
+  currentFrame,
+  shots,
+  timeline,
+  previewSize,
+  lowResPreview,
+  isRendering,
+  activeShot,
+  activeShotIndex,
+  isPlaying,
+  onTogglePlay,
+  onStepFrame,
+  onScrubFrame,
+  onSelectShot,
+  onToggleLowRes,
+  onRetry,
+}: EnginePreviewProps) {
+  const isReady = status === 'ready';
+  const controlsDisabled = !isReady || isRendering;
+  const maxFrame = Math.max(0, timeline.totalFrames - 1);
+
+  return (
+    <section
+      id="pratinjau"
+      aria-label="Pratinjau animasi 9:16"
+      className="scroll-mt-20 flex flex-col items-center gap-3 lg:sticky lg:top-[68px]"
+    >
+      {/* Preview Stage (fits 9:16 naturally and contains any custom ukuran via object-contain) */}
+      <div className="relative w-full max-w-[300px] sm:max-w-[330px] lg:max-w-[310px] xl:max-w-[330px] aspect-[9/16] rounded-xl overflow-hidden bg-[#0b0d0f] border border-[#2a2f36] shadow-2xl shadow-black/50">
+        {/* Persistent canvas required verbatim by engine.js ("out") */}
+        <canvas
+          id="out"
+          data-testid="engine-canvas"
+          data-status={status}
+          data-frame={currentFrame}
+          data-shot={activeShotIndex}
+          data-width={timeline.width}
+          data-height={timeline.height}
+          data-preview-width={previewSize[0]}
+          data-preview-height={previewSize[1]}
+          width={previewSize[0]}
+          height={previewSize[1]}
+          className={`block w-full h-full object-contain transition-opacity duration-200 ${
+            status === 'ready' ? 'opacity-100' : 'opacity-0'
+          }`}
+        />
+
+        {/* Loading overlay */}
+        {(status === 'idle' || status === 'loading') && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-6 text-center bg-[#0e1013]">
+            <Loader2 className="w-7 h-7 text-[#ffd23f] animate-spin" aria-hidden="true" />
+            <div className="space-y-1">
+              <p className="text-sm font-semibold text-[#f3f4f6]">Menyiapkan mesin animasi</p>
+              <p className="text-xs text-[#9aa3ad] leading-relaxed">
+                Memuat font Montserrat 800 dan menginisialisasi kanvas WebGL2.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Unsupported / Error overlay */}
+        {status === 'error' && (
+          <div
+            role="alert"
+            className="absolute inset-0 flex flex-col items-center justify-center gap-4 px-6 text-center bg-[#141112]"
+          >
+            <div className="flex items-center justify-center w-12 h-12 rounded-full bg-[#3b1b1d] text-[#f87171]">
+              <AlertTriangle className="w-6 h-6" aria-hidden="true" />
+            </div>
+            <div className="space-y-1.5">
+              <h2 className="text-base font-semibold text-[#f3f4f6]">
+                Mesin tidak dapat dijalankan
+              </h2>
+              <p className="text-xs text-[#d1d5db] leading-relaxed">
+                {errorMessage || 'Terjadi kendala saat menyiapkan WebGL2 di browser ini.'}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onRetry}
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-[#ffd23f] text-[#1c1408] text-sm font-semibold hover:bg-[#ffdc66] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <RotateCcw className="w-4 h-4" aria-hidden="true" />
+              Coba Lagi
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Timeline slider, transport buttons, low-res toggle, and scene jump buttons */}
+      <div className="w-full max-w-[300px] sm:max-w-[330px] lg:max-w-[310px] xl:max-w-[330px] flex flex-col gap-2">
+        <div className="flex items-center justify-between gap-2 text-xs text-[#9aa3ad]">
+          <span className="truncate">
+            Adegan {activeShotIndex + 1} · {getAngleLabel(activeShot.angle)}
+          </span>
+          <span className="font-mono tabular-nums text-[#e5e7eb] shrink-0">
+            {formatTimecode(currentFrame, timeline.fps)} · {currentFrame + 1}/{timeline.totalFrames}
+          </span>
+        </div>
+
+        {/* Time slider */}
+        <div className="flex items-center gap-2">
+          <label htmlFor="frame-slider" className="sr-only">
+            Slider waktu pratinjau
+          </label>
+          <input
+            id="frame-slider"
+            data-testid="frame-slider"
+            type="range"
+            min={0}
+            max={maxFrame}
+            step={1}
+            value={Math.min(currentFrame, maxFrame)}
+            disabled={controlsDisabled || maxFrame <= 0}
+            onChange={(e) => onScrubFrame(Number(e.target.value))}
+            className="w-full h-9 accent-[#ffd23f] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+          />
+        </div>
+
+        {/* Transport buttons */}
+        <div className="grid grid-cols-[44px_1fr_44px] items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onStepFrame(-1)}
+            disabled={controlsDisabled || currentFrame <= 0}
+            aria-label="Frame sebelumnya"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg bg-[#1c2026] border border-[#2c323b] text-[#e5e7eb] hover:bg-[#252a32] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+          >
+            <ChevronLeft className="w-5 h-5" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            onClick={onTogglePlay}
+            disabled={controlsDisabled}
+            aria-pressed={isPlaying}
+            className={`min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-40 disabled:cursor-not-allowed ${
+              isPlaying
+                ? 'bg-[#2a2f36] text-[#f3f4f6] border border-[#3c434d] hover:bg-[#333942]'
+                : 'bg-[#ffd23f] text-[#1c1408] hover:bg-[#ffdc66]'
+            }`}
+          >
+            {isPlaying ? (
+              <>
+                <Pause className="w-4 h-4" aria-hidden="true" />
+                Jeda Pratinjau
+              </>
+            ) : (
+              <>
+                <Play className="w-4 h-4" aria-hidden="true" />
+                Putar Pratinjau
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onStepFrame(1)}
+            disabled={controlsDisabled || currentFrame >= maxFrame}
+            aria-label="Frame berikutnya"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg bg-[#1c2026] border border-[#2c323b] text-[#e5e7eb] hover:bg-[#252a32] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+          >
+            <ChevronRight className="w-5 h-5" aria-hidden="true" />
+          </button>
+        </div>
+
+        {/* Low-res preview toggle */}
+        <div className="flex items-center justify-between gap-2 pt-0.5">
+          <button
+            type="button"
+            data-testid="toggle-lowres"
+            onClick={onToggleLowRes}
+            disabled={controlsDisabled}
+            aria-pressed={lowResPreview}
+            className={`min-h-[40px] flex-1 inline-flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+              lowResPreview
+                ? 'bg-[#2a2414] border-[#ffd23f] text-[#ffd23f]'
+                : 'bg-[#1c2026] border-[#2c323b] text-[#d1d5db] hover:bg-[#262b33]'
+            }`}
+          >
+            <span className="whitespace-nowrap">Pratinjau cepat (360×640)</span>
+            <span className="font-mono tabular-nums shrink-0">
+              {lowResPreview ? 'Aktif' : 'Penuh'}
+            </span>
+          </button>
+        </div>
+
+        {/* Scene jump buttons (Adegan 1, 2, ...) */}
+        <div
+          role="group"
+          aria-label="Loncat ke adegan"
+          className="flex flex-wrap items-center gap-2 pt-0.5"
+        >
+          {shots.map((shot, idx) => {
+            const isActive = idx === activeShotIndex;
+            return (
+              <button
+                key={`jump-${shot.angle}-${idx}`}
+                type="button"
+                onClick={() => onSelectShot(idx)}
+                disabled={controlsDisabled}
+                aria-pressed={isActive}
+                title={`Adegan ${idx + 1} — ${getAngleLabel(shot.angle)} (${shot.durasi} dtk)`}
+                className={`min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed ${
+                  isActive
+                    ? 'bg-[#2a2414] border-[#ffd23f] text-[#ffd23f]'
+                    : 'bg-[#1c2026] border-[#2c323b] text-[#d1d5db] hover:bg-[#262b33]'
+                }`}
+              >
+                Adegan {idx + 1}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+}
