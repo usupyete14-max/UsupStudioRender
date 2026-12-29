@@ -20,6 +20,7 @@ import {
 import {
   computePlaybackFrame,
   computePreviewDimensions,
+  type PreviewQuality,
   type RenderProgress,
 } from './utils/renderMath';
 import {
@@ -60,10 +61,10 @@ export default function App() {
     [activeStory, timeline],
   );
 
-  const [lowResPreview, setLowResPreview] = useState<boolean>(false);
+  const [previewQuality, setPreviewQuality] = useState<PreviewQuality>('full');
   const previewSize = useMemo(
-    () => computePreviewDimensions(timeline.width, timeline.height, lowResPreview),
-    [timeline.width, timeline.height, lowResPreview],
+    () => computePreviewDimensions(timeline.width, timeline.height, previewQuality),
+    [timeline.width, timeline.height, previewQuality],
   );
 
   const [engineStatus, setEngineStatus] = useState<EngineStatus>('idle');
@@ -92,7 +93,7 @@ export default function App() {
 
   const engineRef = useRef<EngineWindow | null>(null);
   const activeStoryRef = useRef<Story>(CONTOH_CERITA);
-  const lowResRef = useRef<boolean>(false);
+  const previewQualityRef = useRef<PreviewQuality>('full');
   const lastInitSizeRef = useRef<[number, number]>(CONTOH_CERITA.ukuran ?? [720, 1280]);
   const frameRef = useRef<number>(initialFrame);
   const rafRef = useRef<number | null>(null);
@@ -111,8 +112,8 @@ export default function App() {
   }, [activeStory]);
 
   useEffect(() => {
-    lowResRef.current = lowResPreview;
-  }, [lowResPreview]);
+    previewQualityRef.current = previewQuality;
+  }, [previewQuality]);
 
   const effectiveAudioBuffer = arrangedBuffer ?? audioAsset?.buffer ?? null;
   const effectiveAudioUrl = arrangedUrl ?? audioAsset?.url ?? null;
@@ -242,7 +243,7 @@ export default function App() {
       const targetPreview = computePreviewDimensions(
         currentTl.width,
         currentTl.height,
-        lowResRef.current,
+        previewQualityRef.current,
       );
 
       engine.init?.(targetPreview[0], targetPreview[1]);
@@ -363,7 +364,7 @@ export default function App() {
       const nextPreviewSize = computePreviewDimensions(
         nextTl.width,
         nextTl.height,
-        lowResRef.current,
+        previewQualityRef.current,
       );
       const previewSizeChanged = didResolutionChange(lastInitSizeRef.current, nextPreviewSize);
 
@@ -410,14 +411,13 @@ export default function App() {
     [engineStatus, isRendering, stopPlayback],
   );
 
-  const handleToggleLowRes = () => {
-    if (engineStatus !== 'ready' || isRendering) return;
+  const handleSelectPreviewQuality = (nextQuality: PreviewQuality) => {
+    if (engineStatus !== 'ready' || isRendering || nextQuality === previewQuality) return;
     const engine = engineRef.current;
     if (!engine) return;
 
     stopPlayback();
-    const nextLowRes = !lowResPreview;
-    const nextSize = computePreviewDimensions(timeline.width, timeline.height, nextLowRes);
+    const nextSize = computePreviewDimensions(timeline.width, timeline.height, nextQuality);
 
     try {
       if (didResolutionChange(lastInitSizeRef.current, nextSize)) {
@@ -426,7 +426,7 @@ export default function App() {
       }
       engine.setStory?.(activeStory);
       engine.renderFrame?.(frameRef.current);
-      setLowResPreview(nextLowRes);
+      setPreviewQuality(nextQuality);
     } catch (err) {
       setEngineStatus('error');
       setErrorMessage(
@@ -586,7 +586,7 @@ export default function App() {
       const restoreSize = computePreviewDimensions(
         snapshotTimeline.width,
         snapshotTimeline.height,
-        lowResRef.current,
+        previewQualityRef.current,
       );
       try {
         if (didResolutionChange(lastInitSizeRef.current, restoreSize)) {
@@ -727,7 +727,7 @@ export default function App() {
               shots={activeStory.shots}
               timeline={timeline}
               previewSize={previewSize}
-              lowResPreview={lowResPreview}
+              previewQuality={previewQuality}
               isRendering={isRendering}
               activeShot={activeShot}
               activeShotIndex={activeShotIndex}
@@ -736,7 +736,7 @@ export default function App() {
               onStepFrame={handleStepFrame}
               onScrubFrame={handleScrubFrame}
               onSelectShot={handleSelectShot}
-              onToggleLowRes={handleToggleLowRes}
+              onSelectPreviewQuality={handleSelectPreviewQuality}
               onRetry={() => void bootstrapEngine()}
             />
 
@@ -775,7 +775,10 @@ export default function App() {
               <RenderPanel
                 timeline={timeline}
                 engineReady={engineStatus === 'ready'}
-                lowResPreview={lowResPreview}
+                previewSize={previewSize}
+                isReducedPreview={
+                  previewSize[0] !== timeline.width || previewSize[1] !== timeline.height
+                }
                 hasAudio={Boolean(audioAsset)}
                 h264Supported={h264Supported}
                 h264Reason={h264Reason}

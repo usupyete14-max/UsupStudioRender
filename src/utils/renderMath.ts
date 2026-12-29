@@ -1,6 +1,20 @@
 import type { Story } from '../types/story';
 
-export const LOW_RES_PREVIEW_SIZE: [number, number] = [360, 640];
+export type PreviewQuality = 'full' | '360p' | '270p' | '180p';
+
+export interface PreviewQualityOption {
+  id: PreviewQuality;
+  label: string;
+  shortLabel: string;
+  targetWidth: number | null;
+}
+
+export const PREVIEW_QUALITY_OPTIONS: PreviewQualityOption[] = [
+  { id: 'full', label: 'Penuh (JSON)', shortLabel: 'Penuh', targetWidth: null },
+  { id: '360p', label: 'Sedang (360p)', shortLabel: '360p', targetWidth: 360 },
+  { id: '270p', label: 'Ringan (270p)', shortLabel: '270p', targetWidth: 270 },
+  { id: '180p', label: 'Ultra (180p)', shortLabel: '180p', targetWidth: 180 },
+];
 
 export interface RenderProgress {
   frame: number;
@@ -30,19 +44,28 @@ export function computePlaybackFrame(
   return Math.min(rawFrame, totalFrames - 1);
 }
 
+function makeEven(n: number): number {
+  const rounded = Math.max(2, Math.round(n));
+  return rounded % 2 === 0 ? rounded : rounded + 1;
+}
+
 /**
- * Returns [360, 640] when low-resolution preview mode is enabled,
- * otherwise returns the exact dimensions specified in the story JSON.
+ * Computes preview canvas dimensions for the selected quality preset while
+ * preserving aspect ratio and never upscaling beyond the JSON story dimensions.
  */
 export function computePreviewDimensions(
   storyWidth: number,
   storyHeight: number,
-  lowRes: boolean,
+  quality: PreviewQuality,
 ): [number, number] {
-  if (lowRes) {
-    return [...LOW_RES_PREVIEW_SIZE];
+  const option = PREVIEW_QUALITY_OPTIONS.find((item) => item.id === quality);
+  if (!option || option.targetWidth === null || storyWidth <= option.targetWidth) {
+    return [storyWidth, storyHeight];
   }
-  return [storyWidth, storyHeight];
+
+  const width = option.targetWidth;
+  const height = makeEven((width * storyHeight) / Math.max(1, storyWidth));
+  return [width, height];
 }
 
 /**

@@ -20,10 +20,13 @@ test('computePlaybackFrame computes real-time frame and skips lagged frames', ()
   assert.equal(computePlaybackFrame(5000, 24, 100, false), 99);
 });
 
-test('computePreviewDimensions toggles between 360x640 and JSON ukuran', () => {
-  assert.deepEqual(computePreviewDimensions(720, 1280, true), [360, 640]);
-  assert.deepEqual(computePreviewDimensions(720, 1280, false), [720, 1280]);
-  assert.deepEqual(computePreviewDimensions(1080, 1920, true), [360, 640]);
+test('computePreviewDimensions scales cleanly across Penuh, 360p, 270p, and 180p presets', () => {
+  assert.deepEqual(computePreviewDimensions(720, 1280, 'full'), [720, 1280]);
+  assert.deepEqual(computePreviewDimensions(720, 1280, '360p'), [360, 640]);
+  assert.deepEqual(computePreviewDimensions(720, 1280, '270p'), [270, 480]);
+  assert.deepEqual(computePreviewDimensions(720, 1280, '180p'), [180, 320]);
+  assert.deepEqual(computePreviewDimensions(1080, 1920, '180p'), [180, 320]);
+  assert.deepEqual(computePreviewDimensions(240, 426, '360p'), [240, 426]);
 });
 
 test('computeVideoBitrate stays inside mobile-safe H.264 bounds', () => {

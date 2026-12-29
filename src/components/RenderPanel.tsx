@@ -8,7 +8,8 @@ export type RenderState = 'idle' | 'rendering' | 'done' | 'cancelled' | 'error';
 interface RenderPanelProps {
   timeline: StoryTimeline;
   engineReady: boolean;
-  lowResPreview: boolean;
+  previewSize: [number, number];
+  isReducedPreview: boolean;
   hasAudio: boolean;
   h264Supported: boolean;
   h264Reason: string | null;
@@ -24,7 +25,8 @@ interface RenderPanelProps {
 export function RenderPanel({
   timeline,
   engineReady,
-  lowResPreview,
+  previewSize,
+  isReducedPreview,
   hasAudio,
   h264Supported,
   h264Reason,
@@ -52,7 +54,8 @@ export function RenderPanel({
             Memproses semua frame berurutan sesuai JSON ({timeline.width}×{timeline.height} ·{' '}
             {timeline.fps} FPS · {timeline.totalFrames} frame ·{' '}
             {hasAudio ? 'dengan suara AAC' : 'tanpa audio'}) langsung di browser.
-            {lowResPreview && ' Mode 360×640 hanya berlaku untuk pratinjau.'}
+            {isReducedPreview &&
+              ` Mode pratinjau ${previewSize[0]}×${previewSize[1]} tidak memengaruhi resolusi MP4.`}
           </p>
         </div>
       </div>

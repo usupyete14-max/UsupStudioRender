@@ -8,6 +8,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { formatTimecode, getAngleLabel } from '../utils/engineHelpers';
+import { PREVIEW_QUALITY_OPTIONS, type PreviewQuality } from '../utils/renderMath';
 import type { Shot, StoryTimeline } from '../types/story';
 
 interface EnginePreviewProps {
@@ -17,7 +18,7 @@ interface EnginePreviewProps {
   shots: Shot[];
   timeline: StoryTimeline;
   previewSize: [number, number];
-  lowResPreview: boolean;
+  previewQuality: PreviewQuality;
   isRendering: boolean;
   activeShot: Shot;
   activeShotIndex: number;
@@ -26,7 +27,7 @@ interface EnginePreviewProps {
   onStepFrame: (delta: number) => void;
   onScrubFrame: (frame: number) => void;
   onSelectShot: (shotIndex: number) => void;
-  onToggleLowRes: () => void;
+  onSelectPreviewQuality: (quality: PreviewQuality) => void;
   onRetry: () => void;
 }
 
@@ -37,7 +38,7 @@ export function EnginePreview({
   shots,
   timeline,
   previewSize,
-  lowResPreview,
+  previewQuality,
   isRendering,
   activeShot,
   activeShotIndex,
@@ -46,7 +47,7 @@ export function EnginePreview({
   onStepFrame,
   onScrubFrame,
   onSelectShot,
-  onToggleLowRes,
+  onSelectPreviewQuality,
   onRetry,
 }: EnginePreviewProps) {
   const isReady = status === 'ready';
@@ -72,8 +73,6 @@ export function EnginePreview({
           data-height={timeline.height}
           data-preview-width={previewSize[0]}
           data-preview-height={previewSize[1]}
-          width={previewSize[0]}
-          height={previewSize[1]}
           className={`block w-full h-full object-contain transition-opacity duration-200 ${
             status === 'ready' ? 'opacity-100' : 'opacity-0'
           }`}
@@ -198,25 +197,44 @@ export function EnginePreview({
           </button>
         </div>
 
-        {/* Low-res preview toggle */}
-        <div className="flex items-center justify-between gap-2 pt-0.5">
-          <button
-            type="button"
-            data-testid="toggle-lowres"
-            onClick={onToggleLowRes}
-            disabled={controlsDisabled}
-            aria-pressed={lowResPreview}
-            className={`min-h-[40px] flex-1 inline-flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
-              lowResPreview
-                ? 'bg-[#2a2414] border-[#ffd23f] text-[#ffd23f]'
-                : 'bg-[#1c2026] border-[#2c323b] text-[#d1d5db] hover:bg-[#262b33]'
-            }`}
-          >
-            <span className="whitespace-nowrap">Pratinjau cepat (360×640)</span>
-            <span className="font-mono tabular-nums shrink-0">
-              {lowResPreview ? 'Aktif' : 'Penuh'}
+        {/* Preview quality selector (Penuh, 360p, 270p, 180p) */}
+        <div className="space-y-1.5 pt-0.5">
+          <div className="flex items-center justify-between gap-2 text-[11px] text-[#9aa3ad]">
+            <span>Kualitas pratinjau</span>
+            <span
+              data-testid="preview-resolution-label"
+              className="font-mono tabular-nums text-[#d1d5db]"
+            >
+              {previewSize[0]}×{previewSize[1]}
             </span>
-          </button>
+          </div>
+          <div
+            role="group"
+            aria-label="Pilih kualitas pratinjau"
+            className="grid grid-cols-4 gap-1.5"
+          >
+            {PREVIEW_QUALITY_OPTIONS.map((opt) => {
+              const isSelected = previewQuality === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  data-testid={`quality-${opt.id}`}
+                  onClick={() => onSelectPreviewQuality(opt.id)}
+                  disabled={controlsDisabled}
+                  aria-pressed={isSelected}
+                  title={opt.label}
+                  className={`min-h-[38px] px-1.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer whitespace-nowrap disabled:opacity-45 disabled:cursor-not-allowed ${
+                    isSelected
+                      ? 'bg-[#2a2414] border-[#ffd23f] text-[#ffd23f]'
+                      : 'bg-[#1c2026] border-[#2c323b] text-[#d1d5db] hover:bg-[#262b33]'
+                  }`}
+                >
+                  {opt.shortLabel}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Scene jump buttons (Adegan 1, 2, ...) */}
